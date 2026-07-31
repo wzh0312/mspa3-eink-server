@@ -708,7 +708,7 @@ def gen():
     buf.seek(0)
     data = buf.getvalue()
     return Response(data, mimetype="image/bmp",
-        headers={"Content-Length": str(len(data)), "wt": "1005"})
+        headers={"Content-Length": str(len(data)), "wt": "1010"})
 
 
 @app.route("/screen.png")
