@@ -770,7 +770,7 @@ function atomSz(k){
   var txt=data[k]||"";
   _mc.font="bold "+px+"px SimHei,sans-serif";
   var tw=Math.ceil(_mc.measureText(txt).width);
-  return {w:Math.max(tw+10,24),h:Math.max(Math.ceil(px*1.35)+6,18)};
+  return {w:Math.max(tw+8,24),h:Math.max(Math.ceil(px*1.2)+4,18)};
 }
 var groups=[
 ["顶栏",["topbar","date","weekday","ganzhi","lunar","wx_time","battery"]],
