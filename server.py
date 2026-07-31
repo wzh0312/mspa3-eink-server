@@ -706,7 +706,9 @@ def gen():
     buf = io.BytesIO()
     img.save(buf, "BMP")
     buf.seek(0)
-    return Response(buf.getvalue(), mimetype="image/bmp")
+    data = buf.getvalue()
+    return Response(data, mimetype="image/bmp",
+        headers={"Content-Length": str(len(data)), "wt": "5000"})
 
 
 @app.route("/screen.png")
