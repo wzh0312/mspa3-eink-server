@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>MSPA3 WYSIWYG 编辑器</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#0a0a0f;color:#eee;overflow:hidden;height:100vh;display:flex;flex-direction:column}
+.header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#111126;border-bottom:1px solid #222}
+.header h1{font-size:14px;color:#00f0ff}
+.header .btns{display:flex;gap:6px}
+.header button{padding:6px 12px;border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:bold}
+.btn-save{background:#00f0ff;color:#000}
+.btn-reset{background:#ff6600;color:#fff}
+.btn-preview{background:#666;color:#fff}
+.content{flex:1;display:flex;overflow:hidden}
+.sidebar{width:200px;background:#111126;padding:10px;overflow-y:auto;border-right:1px solid #222;flex-shrink:0}
+.sidebar h3{font-size:12px;color:#888;margin-bottom:6px;text-transform:uppercase;letter-spacing:1px}
+.el-list{display:flex;flex-direction:column;gap:3px}
+.el-item{padding:6px 8px;background:#1a1a30;border:1px solid #222;border-radius:4px;font-size:12px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:all .15s}
+.el-item:hover{border-color:#00f0ff;background:#1a1a40}
+.el-item.active{border-color:#00f0ff;background:rgba(0,240,255,.1);box-shadow:0 0 6px rgba(0,240,255,.3)}
+.el-item .pos{font-size:10px;color:#666;font-family:monospace}
+.el-item .del{font-size:14px;color:#c44;cursor:pointer;padding:0 4px;display:none;line-height:1}
+.el-item:hover .del{display:inline}
+.el-item .del:hover{color:#f44}
+.canvas-area{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:15px;overflow:auto}
+.canvas-wrap{position:relative;width:400px;height:300px;flex-shrink:0;box-sizing:content-box;box-shadow:0 0 30px rgba(0,240,255,.1);border:solid #fff;border-width:36px 24px 25px 24px}
+.canvas-wrap img{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+.atom{position:absolute;cursor:grab;font-size:11px;font-weight:bold;white-space:nowrap;user-select:none;touch-action:none;transition:box-shadow .1s;border:2px solid transparent;border-radius:2px;padding:1px 3px;background:transparent}
+.atom:hover{border-color:rgba(0,240,255,.6)}
+.atom.active{border-color:#00f0ff;z-index:100;box-shadow:0 0 10px rgba(0,240,255,.5);background:rgba(0,240,255,.12)}
+.atom.time_bar{color:#fff}
+.atom.cal_grid{border:1px dashed #888;width:242px;height:210px;background:rgba(0,0,0,.05);display:flex;align-items:center;justify-content:center;font-size:10px;color:#666}
+.atom.wx_icon{width:28px;height:28px;display:flex;align-items:center;justify-content:center}
+.info-bar{margin-top:8px;font-size:11px;color:#888;font-family:monospace;display:flex;gap:12px}
+.info-bar span b{color:#00f0ff}
+.help{margin-top:8px;font-size:10px;color:#555;text-align:center}
+.preview-box{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:999;display:none;background:#111126;padding:15px;border-radius:10px;box-shadow:0 0 40px rgba(0,0,0,.8)}
+.preview-box img{width:400px;height:300px;display:block;border:2px solid #333;border-radius:4px}
+.preview-box .close{position:absolute;top:5px;right:10px;cursor:pointer;font-size:18px;color:#888}
+.preview-box .label{color:#00f0ff;font-size:12px;margin-bottom:8px;text-align:center}
+@media(max-width:600px){.sidebar{width:130px}.canvas-wrap{transform:scale(.85);transform-origin:center}}
+</style></head><body>
+<div class="header">
+<h1>MSPA3 WYSIWYG 布局编辑器</h1>
+<div class="btns">
+<label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#aaa;cursor:pointer;margin-right:12px">
+<input type="checkbox" id="chkInvert" onchange="toggleInvert()" style="accent-color:#00f0ff">
+反转
+</label>
+<label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#aaa;cursor:pointer;margin-right:12px">
+<input type="checkbox" id="chkRotate" onchange="toggleRotate()" style="accent-color:#ff6600">
+旋转180°
+</label>
+<label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#aaa;margin-right:12px">
+全局字号
+<input type="range" id="fontSlider" min="0.7" max="1.5" step="0.05" value="1.0" oninput="updateFontScale()"
+ style="width:60px;accent-color:#00f0ff">
+<span id="fontSliderVal" style="font-family:monospace;min-width:28px">1.0</span>
+</label>
+<label id="elFontLabel" style="display:none;align-items:center;gap:4px;font-size:12px;color:#ff6600;margin-right:12px">
+元素字号
+<input type="range" id="elFontSlider" min="0.7" max="1.5" step="0.05" value="1.0" oninput="updateElFontScale()"
+ style="width:60px;accent-color:#ff6600">
+<span id="elFontVal" style="font-family:monospace;min-width:28px">1.0</span>
+<button onclick="resetElFont()" style="padding:2px 6px;font-size:10px;background:#c44;color:#fff;border:none;border-radius:3px;cursor:pointer">×</button>
+</label>
+<input id="customTextInput" placeholder="自定义文字..." onchange="updateCustomText()"
+ style="width:120px;padding:4px 8px;border:1px solid #333;border-radius:4px;background:#1a1a30;color:#eee;font-size:12px;margin-right:8px">
+<button class="btn-preview" onclick="togglePreview()">预览</button>
+<button class="btn-reset" onclick="resetAll()">重置</button>
+<button class="btn-save" onclick="save()">保存</button>
+</div>
+</div>
+<div class="content">
+<div class="sidebar">
+<h3>元素列表</h3>
+<div class="el-list" id="elList"></div>
+</div>
+<div class="canvas-area">
+<div class="canvas-wrap" id="canvas">
+<img id="bgImg" alt="bg">
+</div>
+<div class="info-bar">
+<span>选中: <b id="curEl">无</b></span>
+<span>X:<b id="curX">-</b> Y:<b id="curY">-</b></span>
+</div>
+<div class="help">鼠标/触摸拖动 方向键微调 Shift+方向键粗调</div>
+</div>
+</div>
+<div class="preview-box" id="previewBox">
+<span class="close" onclick="togglePreview()">x</span>
+<div class="label">实时渲染预览</div>
+<img id="previewImg" alt="preview">
+</div>
+<script>
+var layout={},data={},selected=null,isDirty=false;
+var sizes={
+topbar:{w:400,h:32},date:{w:50,h:18},weekday:{w:45,h:18},ganzhi:{w:70,h:14},
+lunar:{w:110,h:14},wx_time:{w:80,h:14},battery:{w:52,h:14},
+cal_grid:{w:242,h:210},wx_icon:{w:28,h:28},temp:{w:50,h:36},
+wx_desc:{w:30,h:14},feels:{w:130,h:14},wind:{w:90,h:14},
+temp_range:{w:80,h:14},humidity:{w:80,h:14},custom_text:{w:100,h:14},
+yi_label:{w:16,h:16},yi_text:{w:80,h:13},
+ji_label:{w:16,h:16},ji_text:{w:80,h:13},bal:{w:90,h:14},
+net_google:{w:100,h:14},net_github:{w:100,h:14},net_baidu:{w:90,h:14},
+quote:{w:400,h:15},time_bar:{w:400,h:16}
+};
+var groups=[
+["顶栏",["topbar","date","weekday","ganzhi","lunar","wx_time","battery"]],
+["日历",["cal_grid"]],
+["天气",["wx_icon","temp","wx_desc","feels","wind","temp_range","humidity"]],
+["黄历",["yi_label","yi_text","ji_label","ji_text"]],
+["网络",["net_google","net_github","net_baidu"]],
+["其他",["bal","custom_text","quote","time_bar"]]
+];
+async function init(){
+var lr=await fetch("/api/layout"),dr=await fetch("/api/editor-data");
+layout=await lr.json();data=await dr.json();
+document.getElementById("chkInvert").checked=!!layout.invert;
+document.getElementById("chkRotate").checked=!!layout.rotate_180;
+var fs=layout.font_scale||1.0;
+document.getElementById("fontSlider").value=fs;
+document.getElementById("fontSliderVal").textContent=fs.toFixed(2);
+if(layout.custom_text)document.getElementById("customTextInput").value=layout.custom_text.text||"";
+renderSidebar();renderAtoms();
+document.getElementById("bgImg").src="/api/preview?t="+Date.now();
+}
+function toggleInvert(){
+layout.invert=document.getElementById("chkInvert").checked;
+isDirty=true;
+if(previewT)clearTimeout(previewT);
+previewT=setTimeout(updatePreview,200);
+}
+function updateFontScale(){
+var v=parseFloat(document.getElementById("fontSlider").value);
+document.getElementById("fontSliderVal").textContent=v.toFixed(2);
+layout.font_scale=v;
+isDirty=true;
+if(previewT)clearTimeout(previewT);
+previewT=setTimeout(updatePreview,200);
+}
+function updateElFontScale(){
+if(!selected||!layout[selected])return;
+var v=parseFloat(document.getElementById("elFontSlider").value);
+document.getElementById("elFontVal").textContent=v.toFixed(2);
+layout[selected].font_scale=v;
+isDirty=true;
+if(previewT)clearTimeout(previewT);
+previewT=setTimeout(updatePreview,200);
+}
+function resetElFont(){
+if(!selected||!layout[selected])return;
+delete layout[selected].font_scale;
+updateSelectElFont();
+isDirty=true;
+if(previewT)clearTimeout(previewT);
+previewT=setTimeout(updatePreview,200);
+}
+function updateSelectElFont(){
+if(selected&&layout[selected]){
+var efs=layout[selected].font_scale||layout.font_scale||1.0;
+document.getElementById("elFontLabel").style.display="flex";
+document.getElementById("elFontSlider").value=efs;
+document.getElementById("elFontVal").textContent=efs.toFixed(2);
+}else{
+document.getElementById("elFontLabel").style.display="none";
+}
+}
+function toggleRotate(){
+layout.rotate_180=document.getElementById("chkRotate").checked;
+isDirty=true;
+if(previewT)clearTimeout(previewT);
+previewT=setTimeout(updatePreview,200);
+}
+function updateCustomText(){
+var txt=document.getElementById("customTextInput").value;
+if(!layout.custom_text)layout.custom_text={};
+layout.custom_text.text=txt;
+isDirty=true;
+if(previewT)clearTimeout(previewT);
+previewT=setTimeout(updatePreview,200);
+}
+function renderSidebar(){
+var c=document.getElementById("elList");c.innerHTML="";
+for(var gi=0;gi<groups.length;gi++){
+var gname=groups[gi][0],keys=groups[gi][1];
+var gh=document.createElement("div");gh.style.cssText="font-size:10px;color:#555;margin:6px 0 2px;letter-spacing:1px";gh.textContent=gname;c.appendChild(gh);
+for(var ki=0;ki<keys.length;ki++){
+var k=keys[ki];
+var el=document.createElement("div");el.className="el-item";el.id="si-"+k;
+if(layout[k]&&layout[k].hidden){el.style.opacity="0.35";el.style.textDecoration="line-through"}
+var txt=(data[k]||k).substring(0,12);
+el.innerHTML="<span>"+txt+"</span><span class='pos'>"+k+"</span>";
+var del=document.createElement("span");del.className="del";del.title="删除";del.textContent="×";
+del.onclick=(function(key){return function(e){e.stopPropagation();deleteEl(key)}})(k);
+el.appendChild(del);
+el.onclick=(function(key){return function(e){
+if(layout[key]&&layout[key].hidden){restoreEl(key);return}
+selectEl(key)
+}})(k);
+c.appendChild(el);
+}
+}
+}
+function renderAtoms(){
+var c=document.getElementById("canvas");
+var olds=c.querySelectorAll(".atom");
+for(var i=0;i<olds.length;i++)olds[i].remove();
+var fs=layout.font_scale||1.0;
+for(var k in layout){
+if(k==="topbar"||typeof layout[k]!=="object")continue;
+var v=layout[k];
+if(v.hidden)continue;
+var el=document.createElement("div");el.className="atom "+k;el.id="atom-"+k;
+el.style.left=v.x+"px";el.style.top=v.y+"px";
+var sz=sizes[k]||{w:50,h:16};
+el.style.width=sz.w+"px";el.style.height=sz.h+"px";
+el.style.color=(k==="temp")?"#c00":"#111";
+if(k==="time_bar")el.style.color="#fff";
+el.addEventListener("pointerdown",(function(key){return function(e){onDown(e,key)}})(k));
+c.appendChild(el);
+}
+}
+function deleteEl(k){
+if(!confirm("删除元素 "+k+" ？"))return;
+layout[k].hidden=true;
+if(selected===k)selected=null;
+renderSidebar();renderAtoms();
+isDirty=true;
+if(previewT)clearTimeout(previewT);
+previewT=setTimeout(updatePreview,200);
+}
+function restoreEl(k){
+delete layout[k].hidden;
+renderSidebar();renderAtoms();
+isDirty=true;
+if(previewT)clearTimeout(previewT);
+previewT=setTimeout(updatePreview,200);
+}
+function selectEl(k){
+selected=k;
+var all=document.querySelectorAll(".atom");
+for(var i=0;i<all.length;i++)all[i].classList.remove("active");
+var als=document.querySelectorAll(".el-item");
+for(var i=0;i<als.length;i++)als[i].classList.remove("active");
+if(k){
+var a=document.getElementById("atom-"+k);if(a)a.classList.add("active");
+var s=document.getElementById("si-"+k);if(s)s.classList.add("active");
+var v=layout[k];document.getElementById("curEl").textContent=k;
+document.getElementById("curX").textContent=v.x;document.getElementById("curY").textContent=v.y;
+updateSelectElFont();
+}
+}
+var drag=null,offX=0,offY=0,previewT=null;
+function onDown(e,k){e.preventDefault();selectEl(k);
+var canvas=document.getElementById("canvas");
+var rect=canvas.getBoundingClientRect();
+var cs=getComputedStyle(canvas);
+var bl=parseFloat(cs.borderLeftWidth),bt=parseFloat(cs.borderTopWidth);
+var sx=canvas.clientWidth/(rect.width-bl-parseFloat(cs.borderRightWidth));
+var sy=canvas.clientHeight/(rect.height-bt-parseFloat(cs.borderBottomWidth));
+offX=(e.clientX-rect.left-bl)*sx-layout[k].x;
+offY=(e.clientY-rect.top-bt)*sy-layout[k].y;
+document.addEventListener("pointermove",onMove);
+document.addEventListener("pointerup",onUp);
+document.addEventListener("pointercancel",onUp);
+drag={key:k};
+}
+function onMove(e){
+if(!drag)return;
+var canvas=document.getElementById("canvas");
+var rect=canvas.getBoundingClientRect();
+var cs=getComputedStyle(canvas);
+var bl=parseFloat(cs.borderLeftWidth),bt=parseFloat(cs.borderTopWidth);
+var sx=canvas.clientWidth/(rect.width-bl-parseFloat(cs.borderRightWidth));
+var sy=canvas.clientHeight/(rect.height-bt-parseFloat(cs.borderBottomWidth));
+var nx=(e.clientX-rect.left-bl)*sx-offX;
+var ny=(e.clientY-rect.top-bt)*sy-offY;
+var sz=sizes[drag.key]||{w:50,h:16};
+nx=Math.max(0,Math.min(nx,400-sz.w));
+ny=Math.max(0,Math.min(ny,300-sz.h));
+if(drag.key==="wx_time")ny=Math.max(0,Math.min(ny,18));
+layout[drag.key].x=Math.round(nx);layout[drag.key].y=Math.round(ny);
+var el=document.getElementById("atom-"+drag.key);
+el.style.left=layout[drag.key].x+"px";el.style.top=layout[drag.key].y+"px";
+document.getElementById("curX").textContent=layout[drag.key].x;
+document.getElementById("curY").textContent=layout[drag.key].y;
+isDirty=true;
+if(previewT)clearTimeout(previewT);
+previewT=setTimeout(updatePreview,400);
+}
+function onUp(e){
+if(!drag)return;
+document.removeEventListener("pointermove",onMove);
+document.removeEventListener("pointerup",onUp);
+document.removeEventListener("pointercancel",onUp);
+drag=null;
+}
+document.addEventListener("keydown",function(e){
+if(!selected||!layout[selected])return;
+var step=e.shiftKey?10:1;
+var map={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]};
+if(!map[e.key])return;
+e.preventDefault();
+var sz=sizes[selected]||{w:50,h:16};
+layout[selected].x=Math.max(0,Math.min(400-sz.w,layout[selected].x+map[e.key][0]));
+layout[selected].y=Math.max(0,Math.min(300-sz.h,layout[selected].y+map[e.key][1]));
+var el=document.getElementById("atom-"+selected);
+el.style.left=layout[selected].x+"px";el.style.top=layout[selected].y+"px";
+document.getElementById("curX").textContent=layout[selected].x;
+document.getElementById("curY").textContent=layout[selected].y;
+isDirty=true;
+if(previewT)clearTimeout(previewT);
+previewT=setTimeout(updatePreview,200);
+});
+async function updatePreview(){
+if(!isDirty)return;
+try{
+var r=await fetch("/api/editor-preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(layout)});
+var blob=await r.blob();
+document.getElementById("bgImg").src=URL.createObjectURL(blob);
+isDirty=false;
+}catch(e){}
+}
+async function save(){
+await fetch("/api/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(layout)});
+var r=await fetch("/api/preview?t="+Date.now());
+var blob=await r.blob();
+document.getElementById("bgImg").src=URL.createObjectURL(blob);
+alert("已保存并应用！");
+}
+async function resetAll(){
+if(!confirm("恢复默认布局？"))return;
+await fetch("/api/layout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
+location.reload();
+}
+function togglePreview(){
+var box=document.getElementById("previewBox");
+if(box.style.display==="block"){
+box.style.display="none";
+}else{
+fetch("/api/preview?t="+Date.now()).then(function(r){return r.blob()}).then(function(b){
+document.getElementById("previewImg").src=URL.createObjectURL(b);
+box.style.display="block";
+});
+}
+}
+window.addEventListener("beforeunload",function(e){if(isDirty){e.preventDefault();e.returnValue=""}});
+init();
+</script></body></html>
