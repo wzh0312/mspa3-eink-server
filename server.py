@@ -8,14 +8,19 @@ import io, math, json, os, urllib.request, random, ssl
 
 from urllib.error import HTTPError
 
-app = Flask(__name__)
 W, H = 400, 300
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 RED   = (255, 0, 0)
 TZ = ZoneInfo("Asia/Shanghai")
 
-F = "/home/mrwei/.local/share/fonts/SimHei.ttf"
+F = os.getenv("FONT_PATH") or next((path for path in (
+    os.path.expanduser("~/.fonts/SimHei.ttf"),
+    os.path.expanduser("~/.local/share/fonts/SimHei.ttf"),
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "C:/Windows/Fonts/msyh.ttc",
+) if os.path.isfile(path)), "SimHei.ttf")
 
 def get_fonts(scale=1.0):
     """根据缩放比例返回所有字号字体"""
@@ -43,7 +48,7 @@ def sb(y):return SS[(y-4)%10]+BB[(y-4)%12]
 def zc(y):return AA[(y-4)%12]
 
 _cache={"ds":None,"bat":None,"ts":0}
-LAYOUT_FILE="/home/mrwei/funnycoo_layout.json"
+LAYOUT_FILE = os.getenv("LAYOUT_FILE") or "./layout.json"
 
 def default_layout():
     return {
@@ -102,18 +107,11 @@ WXT={0:"晴",1:"少云",2:"多云",3:"阴",45:"雾",48:"雾凇",51:"毛毛雨",5
      61:"小雨",63:"中雨",65:"大雨",71:"小雪",73:"中雪",75:"大雪",77:"雪粒",80:"阵雨",
      81:"中阵雨",82:"强阵雨",85:"阵雪",86:"阵雪",95:"雷暴",96:"冰雹",99:"强冰雹"}
 
-def load_ds():
-    try:
-        with open('/home/mrwei/hermes-webui-config/.hermes/.env') as f:
-            for l in f:
-                if l.startswith('DEEPSEEK_API_KEY='):return l.strip().split('=',1)[1]
-    except:pass
-
 def fetch_bal():
     global _cache
     t=datetime.now().timestamp()
     if _cache["ds"] is not None and t-_cache["ts"]<600:return _cache["ds"]
-    k=load_ds()
+    k=os.getenv("DEEPSEEK_API_KEY")
     if not k:return None
     try:
         r=urllib.request.Request('https://api.deepseek.com/user/balance',headers={'Authorization':f'Bearer {k}'})
@@ -121,13 +119,15 @@ def fetch_bal():
         bal=d['balance_infos'][0]['total_balance']; _cache["ds"]=bal; _cache["ts"]=t; return bal
     except:return _cache["ds"]
 
-FUNNYCOO_DEV = "COOIOT_CB34E5"
-FUNNYCOO_PW = "060312"
+FUNNYCOO_DEV = os.getenv("FUNNYCOO_DEVICE_ID")
+FUNNYCOO_PW = os.getenv("FUNNYCOO_DEVICE_PASSWORD")
 
 def fetch_battery():
     """从funnycoo API获取电量，缓存10分钟"""
     global _cache
     t = datetime.now().timestamp()
+    if not FUNNYCOO_DEV or not FUNNYCOO_PW:
+        return None
     if _cache.get("bat_ts") and t - _cache["bat_ts"] < 600:
         return _cache.get("bat")
     try:
@@ -153,13 +153,14 @@ def fetch_battery():
 NET_SITES = [
     ("net_google", "Google", "https://www.google.com"),
     ("net_github", "GitHub", "https://github.com"),
-    ("net_home", "个人主页", "https://home.mrwei031249.xyz"),
-    ("net_lab", "控制面板", "https://lab.mrwei031249.xyz"),
+    ("net_home", "个人主页", os.getenv("NET_HOME_URL")),
+    ("net_lab", "控制面板", os.getenv("NET_LAB_URL")),
     ("net_deepseek", "DeepSeek", "https://api.deepseek.com"),
     ("net_baidu", "百度", "https://www.baidu.com"),
-    ("net_nas", "NAS", "http://192.168.1.196"),
-    ("net_adguard", "AdGuard", "http://192.168.1.186:3000"),
+    ("net_nas", "NAS", os.getenv("NET_NAS_URL")),
+    ("net_adguard", "AdGuard", os.getenv("NET_ADGUARD_URL")),
 ]
+NET_SITES = [site for site in NET_SITES if site[2]]
 
 _ssl_ctx = ssl.create_default_context()
 _ssl_ctx.check_hostname = False
@@ -185,7 +186,9 @@ def check_net():
     _cache["net_ts"] = t
     return result
 
-def get_wx(lat=34.97,lng=102.92):
+def get_wx():
+    lat = os.getenv("WX_LAT") or "39.9"
+    lng = os.getenv("WX_LNG") or "116.4"
     try:
         u=f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lng}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,apparent_temperature&daily=temperature_2m_max,temperature_2m_min&timezone=Asia/Shanghai&forecast_days=1"
         d=json.loads(urllib.request.urlopen(u,timeout=3).read())
@@ -549,15 +552,13 @@ def render(now=None, layout=None, for_editor=False):
     return img
 
 import logging
-logging.basicConfig(filename='/tmp/funnycoo_req.log', level=logging.INFO,
-    format='%(asctime)s %(message)s')
+logging.getLogger("werkzeug").setLevel(logging.WARNING)
 logger = logging.getLogger('funnycoo')
 
 app=Flask(__name__)
 @app.route("/generate-image")
 def gen():
     bat=request.args.get("battery","")
-    logger.info(f"GEN ip={request.remote_addr} battery={bat} args={dict(request.args)} headers={dict(request.headers)}")
     if bat:
         try:_cache["bat"]=float(bat)
         except:pass
@@ -565,7 +566,7 @@ def gen():
         img=render();img=apply_post_process(img, load_layout(), for_device=True)
     except Exception as e:
         # 兜底：渲染异常时返回错误提示图，避免设备画面永久定格
-        logger.error(f"render error: {e}")
+        logger.error(f"render error: {type(e).__name__}")
         img=Image.new("RGB",(W,H),WHITE)
         dd=ImageDraw.Draw(img)
         dd.text((110,140),"渲染错误",fill=RED,font=get_fonts(1.0)[36])
@@ -579,7 +580,6 @@ def gen():
 @app.route("/screen.png")
 def png():
     bat=request.args.get("battery","")
-    logger.info(f"PNG ip={request.remote_addr} battery={bat} args={dict(request.args)} headers={dict(request.headers)}")
     if bat:
         try:_cache["bat"]=float(bat)
         except:pass

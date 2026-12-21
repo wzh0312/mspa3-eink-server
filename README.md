@@ -6,8 +6,6 @@
 
 ## 效果预览
 
-![preview](https://github.com/user-attachments/assets/placeholder)
-
 画面包含：
 - **顶栏**：日期、星期、干支纪年、农历、天气更新时间、电池电量
 - **左栏日历**：月历网格，今日红色高亮
@@ -52,11 +50,13 @@ export FONT_PATH=/path/to/your/font.ttf
 
 ### 3. 配置环境变量
 
+未配置设备凭据时跳过电量查询。平台电量接口使用明文 HTTP，请自行评估后启用。可复制 `.env.example` 为 `.env`，填好后用 `set -a && . ./.env && set +a` 导入当前 shell。
+
 ```bash
-# 必需：Funnycoo 设备 ID（用于获取电量）
+# 可选：Funnycoo 设备 ID（用于获取电量）
 export FUNNYCOO_DEVICE_ID="你的设备ID"
 
-# 必需：Funnycoo 设备密码（6位数字）
+# 可选：Funnycoo 设备密码（6位数字）
 export FUNNYCOO_DEVICE_PASSWORD="你的设备密码"
 
 # 可选：DeepSeek API Key（显示余额用）
@@ -88,7 +88,7 @@ python3 server.py
 | picApi | `http://你的服务器IP:8099/screen.png`（中转模式，需公网可达） |
 | linkApi | `你的服务器IP:8099`（直连模式，局域网内） |
 
-> ⚠️ **中转模式（picApi）**：由 funnycoo 服务器代理请求，所以 picApi **必须是公网可访问的 URL**。如果服务器只有内网 IP，需要通过 Nginx 反代 + Cloudflare Tunnel 等方式暴露到公网。
+> ⚠️ **中转模式（picApi）**：由 funnycoo 服务器代理请求，所以 picApi **必须是公网可访问的 URL**。如果服务器只有内网 IP，需要通过 Nginx 反代 + Cloudflare Tunnel 等方式对外提供图片。只公开图片路径，编辑器和布局接口应保留在受信任的网络中。
 >
 > **直连模式（linkApi）**：设备直接连接你的服务器，局域网 IP 即可，格式为 `IP:端口`（不含 `http://`）。
 
@@ -97,8 +97,6 @@ python3 server.py
 浏览器打开 `http://你的服务器IP:8099/editor` 即可进入 WYSIWYG 布局编辑器。
 
 ## 布局编辑器
-
-![editor](https://github.com/user-attachments/assets/placeholder)
 
 功能：
 
@@ -128,19 +126,7 @@ python3 server.py
 
 ## 自定义网站监控
 
-修改 `server.py` 中的 `NET_SITES` 列表：
-
-```python
-NET_SITES = [
-    ("net_google", "Google", "https://www.google.com"),
-    ("net_github", "GitHub", "https://github.com"),
-    ("net_baidu", "百度", "https://www.baidu.com"),
-    # 添加你自己的站点
-    ("net_mysite", "我的网站", "https://example.com"),
-]
-```
-
-同时需要在 `default_layout()` 和 `editor.html` 中的 `sizes`/`groups` 添加对应元素的默认位置和分组。
+通过环境变量 `NET_HOME_URL`、`NET_LAB_URL`、`NET_NAS_URL`、`NET_ADGUARD_URL` 配置自己的站点。未配置的站点不会发起请求。请勿将私人地址写入源码。
 
 ## systemd 开机自启
 
@@ -155,9 +141,7 @@ Type=simple
 User=your-user
 ExecStart=/usr/bin/python3 /path/to/server.py
 WorkingDirectory=/path/to/mspa3-eink-server
-Environment="FUNNYCOO_DEVICE_ID=xxx"
-Environment="FUNNYCOO_DEVICE_PASSWORD=xxx"
-Environment="DEEPSEEK_API_KEY=xxx"
+EnvironmentFile=-/path/to/mspa3-eink-server/.env
 Restart=on-failure
 RestartSec=10
 
