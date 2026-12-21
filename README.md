@@ -190,7 +190,7 @@ sudo systemctl enable --now mspa3-eink
 
 ## License
 
-MIT
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE)
 
 ## 致谢
 
